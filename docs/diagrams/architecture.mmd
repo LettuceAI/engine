@@ -1,0 +1,124 @@
+%%{init: {'theme': 'dark', 'themeVariables': {'primaryColor': '#4a9eff', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2d7ad6', 'lineColor': '#8ab4f8', 'secondaryColor': '#2d3748', 'tertiaryColor': '#1a202c', 'background': '#0d1117', 'mainBkg': '#161b22', 'nodeBorder': '#30363d', 'clusterBkg': '#161b22', 'clusterBorder': '#30363d', 'titleColor': '#c9d1d9', 'edgeLabelBackground': '#161b22'}}}%%
+graph TB
+    subgraph ENTRY["Entry Points"]
+        CLI["CLI<br/><code>lettuce chat</code>"]
+        DISCORD["Discord Bot<br/><code>lettuce discord</code>"]
+        API["Programmatic<br/><code>engine.respond()</code>"]
+    end
+
+    ENGINE["LettuceEngine<br/>Core Orchestrator"]
+
+    subgraph IDENTITY["Identity System"]
+        CHAR["Character<br/>YAML Definition"]
+        PROMPT["PromptAssembler<br/>9-Section Builder"]
+        TIME["TimeAwareness<br/>Era-Mapped Clock"]
+        ANCHOR["IdentityAnchor<br/>Drift Detection"]
+        BOOT["MemoryBootstrapper<br/>Seed → Full Person"]
+    end
+
+    subgraph MEMORY["Memory System"]
+        SQLITE[("SQLite<br/>Relational Store")]
+        CHROMADB[("ChromaDB<br/>Vector Store")]
+        RETRIEVER["HybridRetriever<br/>Dense + BM25 + Graph + RRF"]
+        GENERATOR["MemoryGenerator<br/>LLM Synthesis"]
+        CONSOLIDATOR["MemoryConsolidator<br/>Decay + Clustering"]
+        EMBEDDER["Embedder<br/>sentence-transformers"]
+    end
+
+    subgraph INTELLIGENCE["ML Intelligence"]
+        NLP["NLPPipeline<br/>spaCy NER"]
+        VOICE["VoiceAnalyzer<br/>TF-IDF Profile"]
+        EMOTION_CLS["EmotionClassifier<br/>DistilRoBERTa"]
+        ENTITY_TRACK["EntityTracker<br/>Cross-Conversation"]
+    end
+
+    subgraph EMOTION["Emotion Engine"]
+        ESTATE["EmotionalState<br/>8D Plutchik Vector"]
+        EENGINE["EmotionEngine<br/>ML + Vector Math"]
+        EDECAY["EmotionDecay<br/>Exponential Decay"]
+    end
+
+    subgraph KNOWLEDGE["Knowledge System"]
+        GRAPH[("KnowledgeGraph<br/>NetworkX")]
+        FACTS["FactStore<br/>Contradiction Check"]
+        CONTRADICT["ContradictionDetector"]
+    end
+
+    subgraph VALIDATION["Consistency"]
+        VALIDATOR["ConsistencyValidator<br/>4-Signal Pipeline"]
+        RESOLVER["ContradictionResolver<br/>Constraint Builder"]
+    end
+
+    subgraph LLM["LLM Backends"]
+        CLAUDE_CODE["ClaudeCode<br/>CLI Subprocess"]
+        ANTHROPIC["Anthropic<br/>Claude API"]
+        OPENAI["OpenAI<br/>GPT API"]
+        OLLAMA["Ollama<br/>Local Models"]
+    end
+
+    subgraph RESEARCH["Research System"]
+        LOOP["ResearchLoop<br/>Smart / Demand-Driven"]
+        SYNTH["Synthesizer<br/>Fact Extraction + Followup Seeds"]
+        SCRAPERS["Scrapers<br/>Wikipedia / Fandom / Web"]
+        RSEED[("research_seeds<br/>SQLite Table")]
+        RSOURCE[("research_sources<br/>SQLite Table")]
+    end
+
+    subgraph SOCIAL["Relationships"]
+        REL["Relationship<br/>Per-User Model"]
+        TRACKER["RelationshipTracker<br/>Gradual Evolution"]
+    end
+
+    CLI --> ENGINE
+    DISCORD --> ENGINE
+    API --> ENGINE
+
+    ENGINE --> IDENTITY
+    ENGINE --> MEMORY
+    ENGINE --> INTELLIGENCE
+    ENGINE --> EMOTION
+    ENGINE --> KNOWLEDGE
+    ENGINE --> VALIDATION
+    ENGINE --> LLM
+    ENGINE --> RESEARCH
+    ENGINE --> SOCIAL
+
+    PROMPT --> TIME
+    PROMPT --> ANCHOR
+    BOOT --> GENERATOR
+
+    RETRIEVER --> CHROMADB
+    RETRIEVER --> SQLITE
+    RETRIEVER --> GRAPH
+    GENERATOR --> EMBEDDER
+    CONSOLIDATOR --> SQLITE
+    CONSOLIDATOR --> CHROMADB
+    EMBEDDER --> CHROMADB
+
+    EENGINE --> EMOTION_CLS
+    EENGINE --> ESTATE
+    EDECAY --> ESTATE
+
+    VALIDATOR --> VOICE
+    VALIDATOR --> ANCHOR
+    VALIDATOR --> NLP
+    VALIDATOR --> GRAPH
+
+    LOOP --> SCRAPERS
+    LOOP --> SYNTH
+    LOOP --> RSEED
+    LOOP --> RSOURCE
+    SYNTH --> FACTS
+    SYNTH --> GRAPH
+
+    classDef entry fill:#1f6feb,stroke:#58a6ff,color:#fff
+    classDef core fill:#238636,stroke:#3fb950,color:#fff
+    classDef store fill:#8b5cf6,stroke:#a78bfa,color:#fff
+    classDef ml fill:#d97706,stroke:#fbbf24,color:#fff
+    classDef llm fill:#dc2626,stroke:#f87171,color:#fff
+
+    class CLI,DISCORD,API entry
+    class ENGINE core
+    class SQLITE,CHROMADB,GRAPH,RSEED,RSOURCE store
+    class NLP,VOICE,EMOTION_CLS,EMBEDDER ml
+    class CLAUDE_CODE,ANTHROPIC,OPENAI,OLLAMA llm

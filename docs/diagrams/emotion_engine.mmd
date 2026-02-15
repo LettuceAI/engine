@@ -1,0 +1,69 @@
+%%{init: {'theme': 'dark', 'themeVariables': {'primaryColor': '#4a9eff', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2d7ad6', 'lineColor': '#8ab4f8', 'secondaryColor': '#2d3748', 'tertiaryColor': '#1a202c', 'background': '#0d1117', 'mainBkg': '#161b22', 'nodeBorder': '#30363d', 'clusterBkg': '#161b22', 'clusterBorder': '#30363d', 'titleColor': '#c9d1d9', 'edgeLabelBackground': '#161b22'}}}%%
+flowchart TD
+    MSG(["User Message"])
+
+    subgraph CLASSIFY["ML Classification"]
+        ROBERTA["DistilRoBERTa<br/>emotion-english-distilroberta-base"]
+        LABELS["Detected: anger 0.7, sadness 0.2, ..."]
+    end
+
+    subgraph MAPPING["Plutchik Mapping"]
+        MAP["Map Classifier Labels<br/>→ 8D Plutchik Vector"]
+        PERSONALITY["Apply Personality Weights<br/>Trait-Based Modifiers"]
+    end
+
+    subgraph VECTOR_MATH["Vector Operations"]
+        BLEND["blend(current, new, weight)<br/>Weighted Interpolation"]
+        AMPLIFY["amplify(dimension, amount)<br/>Boost Specific Emotion"]
+        DECAY["decay_toward(baseline, rate)<br/>Exponential Fade"]
+    end
+
+    subgraph STATE["Emotional State — 8 Dimensions"]
+        direction LR
+        JOY["Joy"]
+        TRUST["Trust"]
+        FEAR["Fear"]
+        SURPRISE["Surprise"]
+        SADNESS["Sadness"]
+        DISGUST["Disgust"]
+        ANGER["Anger"]
+        ANTICIP["Anticipation"]
+    end
+
+    subgraph OUTPUT["Output Properties"]
+        PRIMARY["Primary Emotion<br/>Highest Dimension"]
+        SECONDARY["Secondary Emotion<br/>Second Highest"]
+        INTENSITY["Intensity<br/>L2 Norm"]
+        VALENCE["Valence<br/>-1 negative ↔ +1 positive"]
+        DESC["describe()<br/>Human-Readable String"]
+    end
+
+    COMPLEX{Complex<br/>Shift?}
+    LLM["LLM Fallback<br/>Only for Ambiguous Cases"]
+
+    MSG --> ROBERTA
+    ROBERTA --> LABELS
+    LABELS --> MAP
+    MAP --> PERSONALITY
+    PERSONALITY --> COMPLEX
+    COMPLEX -->|No| BLEND
+    COMPLEX -->|Yes| LLM
+    LLM --> BLEND
+    BLEND --> STATE
+    AMPLIFY --> STATE
+    DECAY --> STATE
+    STATE --> OUTPUT
+
+    classDef input fill:#1f6feb,stroke:#58a6ff,color:#fff
+    classDef ml fill:#d97706,stroke:#fbbf24,color:#fff
+    classDef math fill:#238636,stroke:#3fb950,color:#fff
+    classDef state fill:#8b5cf6,stroke:#a78bfa,color:#fff
+    classDef output fill:#dc2626,stroke:#f87171,color:#fff
+    classDef decision fill:#f97316,stroke:#fb923c,color:#fff
+
+    class MSG input
+    class ROBERTA,LABELS ml
+    class MAP,PERSONALITY,BLEND,AMPLIFY,DECAY math
+    class JOY,TRUST,FEAR,SURPRISE,SADNESS,DISGUST,ANGER,ANTICIP state
+    class PRIMARY,SECONDARY,INTENSITY,VALENCE,DESC output
+    class COMPLEX decision

@@ -1,0 +1,83 @@
+%%{init: {'theme': 'dark', 'themeVariables': {'primaryColor': '#4a9eff', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2d7ad6', 'lineColor': '#8ab4f8', 'secondaryColor': '#2d3748', 'tertiaryColor': '#1a202c', 'background': '#0d1117', 'mainBkg': '#161b22', 'nodeBorder': '#30363d', 'clusterBkg': '#161b22', 'clusterBorder': '#30363d', 'titleColor': '#c9d1d9', 'edgeLabelBackground': '#161b22'}}}%%
+flowchart LR
+    START(["Engine Start"])
+
+    subgraph ONESHOT["One-Shot Tasks"]
+        INIT_R["Initial Research<br/>First-boot only<br/>Skip already-researched seeds"]
+    end
+
+    subgraph PERIODIC["Periodic Loops"]
+        direction TB
+        SYNTH["Conversation Synthesis<br/>Every 10 min<br/>Turns → First-Person Memories"]
+        BM25["BM25 Rebuild<br/>Every 15 min<br/>Refresh Search Index"]
+        CONSOL["Memory Consolidation<br/>Every 60 min<br/>Decay + Cluster + Prune"]
+        DRIP["Drip Research<br/>Every 60 min<br/>One generated seed<br/>Only if < 50 memories"]
+    end
+
+    subgraph REACTIVE["Conversation-Driven"]
+        GAPDET["Knowledge Gap Detection<br/>After respond() retrieval<br/>< 3 memories + domain match"]
+        TARGET["Targeted Research<br/>asyncio.create_task<br/>Debounced per topic"]
+    end
+
+    subgraph SEEDS["Seed Pipeline"]
+        CONFIG["Config Seeds<br/>From character YAML"]
+        GENERATED["Generated Seeds<br/>LLM follow-up queries<br/>After each synthesis"]
+        CONVSEED["Conversation Seeds<br/>From gap detection"]
+    end
+
+    subgraph EFFECTS["Effects"]
+        NEW_MEM["New Memories<br/>Stored in ChromaDB + SQLite"]
+        GRAPH_UPD["Knowledge Graph<br/>New Entities + Facts"]
+        INDEX["Search Index<br/>BM25 Rebuilt"]
+        PRUNED["Old Memories<br/>Decayed or Merged"]
+        SOURCES[("research_sources<br/>Persistent URL Dedup")]
+        SEEDDB[("research_seeds<br/>Persistent Seed State")]
+    end
+
+    START --> INIT_R
+    START --> SYNTH
+    START --> BM25
+    START --> CONSOL
+    START --> DRIP
+
+    INIT_R --> NEW_MEM
+    INIT_R --> GRAPH_UPD
+    INIT_R --> GENERATED
+    SYNTH --> NEW_MEM
+    BM25 --> INDEX
+    CONSOL --> PRUNED
+
+    GAPDET --> TARGET
+    TARGET --> NEW_MEM
+    TARGET --> GRAPH_UPD
+    TARGET --> CONVSEED
+
+    DRIP --> NEW_MEM
+    DRIP --> GRAPH_UPD
+
+    CONFIG --> INIT_R
+    GENERATED --> DRIP
+    CONVSEED --> TARGET
+
+    INIT_R --> SOURCES
+    TARGET --> SOURCES
+    DRIP --> SOURCES
+    CONFIG --> SEEDDB
+    GENERATED --> SEEDDB
+    CONVSEED --> SEEDDB
+
+    classDef start fill:#238636,stroke:#3fb950,color:#fff
+    classDef oneshot fill:#1f6feb,stroke:#58a6ff,color:#fff
+    classDef periodic fill:#d97706,stroke:#fbbf24,color:#fff
+    classDef reactive fill:#dc2626,stroke:#f87171,color:#fff
+    classDef seed fill:#0d9488,stroke:#2dd4bf,color:#fff
+    classDef effect fill:#8b5cf6,stroke:#a78bfa,color:#fff
+    classDef store fill:#8b5cf6,stroke:#a78bfa,color:#fff
+
+    class START start
+    class INIT_R oneshot
+    class SYNTH,BM25,CONSOL,DRIP periodic
+    class GAPDET,TARGET reactive
+    class CONFIG,GENERATED,CONVSEED seed
+    class NEW_MEM,GRAPH_UPD,INDEX,PRUNED effect
+    class SOURCES,SEEDDB store

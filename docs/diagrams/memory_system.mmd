@@ -1,0 +1,74 @@
+%%{init: {'theme': 'dark', 'themeVariables': {'primaryColor': '#4a9eff', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2d7ad6', 'lineColor': '#8ab4f8', 'secondaryColor': '#2d3748', 'tertiaryColor': '#1a202c', 'background': '#0d1117', 'mainBkg': '#161b22', 'nodeBorder': '#30363d', 'clusterBkg': '#161b22', 'clusterBorder': '#30363d', 'titleColor': '#c9d1d9', 'edgeLabelBackground': '#161b22'}}}%%
+flowchart TB
+    subgraph SOURCES["Memory Sources"]
+        CONV["Conversations<br/>User ↔ Character"]
+        BOOT["Bootstrapper<br/>Seed → Biography"]
+        RESEARCH["Research Loop<br/>First-Boot + Gap-Triggered + Drip"]
+        TOPIC["Topic Generator<br/>On-Demand"]
+    end
+
+    subgraph GENERATION["Memory Generation"]
+        SYNTH["Conversation Synthesizer<br/>Turns → First-Person Memories"]
+        FACTGEN["Fact-Based Generator<br/>Research → Episodic Memories"]
+        TOPICGEN["Topic Generator<br/>Concept → Related Memories"]
+    end
+
+    subgraph STORAGE["Dual Storage"]
+        EMBED["Embedder<br/>all-MiniLM-L6-v2"]
+        CHROMA[("ChromaDB<br/>Vector Embeddings<br/>Semantic Search")]
+        SQL[("SQLite<br/>Metadata, Importance<br/>Access Count, Timestamps")]
+    end
+
+    subgraph RETRIEVAL["Hybrid Retrieval"]
+        DENSE["Dense Search<br/>Cosine Similarity"]
+        SPARSE["BM25 Search<br/>Keyword Match"]
+        GRAPHQ["Graph Search<br/>Entity Relations"]
+        FUSE["RRF Fusion<br/>Weighted Rank Merge"]
+        RECENCY["Recency Boost<br/>Recent = Higher Score"]
+        RANDOM["Random Surface<br/>5% Unexpected Memory"]
+    end
+
+    subgraph MAINTENANCE["Background Maintenance"]
+        DECAY_M["Ebbinghaus Decay<br/><code>importance × e^(-λt)</code>"]
+        CLUSTER["HDBSCAN Clustering<br/>Merge Similar Memories"]
+        PRUNE["Pruning<br/>Remove Faded Memories"]
+        BM25R["BM25 Rebuild<br/>Refresh Search Index"]
+    end
+
+    CONV --> SYNTH
+    BOOT --> FACTGEN
+    RESEARCH --> FACTGEN
+    TOPIC --> TOPICGEN
+
+    SYNTH --> EMBED
+    FACTGEN --> EMBED
+    TOPICGEN --> EMBED
+
+    EMBED --> CHROMA
+    EMBED --> SQL
+
+    CHROMA --> DENSE
+    SQL --> SPARSE
+    GRAPHQ --> FUSE
+    DENSE --> FUSE
+    SPARSE --> FUSE
+    FUSE --> RECENCY
+    RECENCY --> RANDOM
+
+    SQL --> DECAY_M
+    CHROMA --> CLUSTER
+    DECAY_M --> PRUNE
+    CLUSTER --> PRUNE
+    SQL --> BM25R
+
+    classDef source fill:#1f6feb,stroke:#58a6ff,color:#fff
+    classDef gen fill:#238636,stroke:#3fb950,color:#fff
+    classDef store fill:#8b5cf6,stroke:#a78bfa,color:#fff
+    classDef retrieve fill:#d97706,stroke:#fbbf24,color:#fff
+    classDef maintain fill:#dc2626,stroke:#f87171,color:#fff
+
+    class CONV,BOOT,RESEARCH,TOPIC source
+    class SYNTH,FACTGEN,TOPICGEN gen
+    class EMBED,CHROMA,SQL store
+    class DENSE,SPARSE,GRAPHQ,FUSE,RECENCY,RANDOM retrieve
+    class DECAY_M,CLUSTER,PRUNE,BM25R maintain

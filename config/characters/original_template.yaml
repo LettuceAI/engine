@@ -1,0 +1,80 @@
+# Lettuce Engine — Original Character Template
+#
+# Two modes:
+#   1. MINIMAL SEED: Fill in just name, role, era, setting, and set is_seed: true
+#      The memory bootstrapper will generate everything else.
+#   2. FULL DEFINITION: Fill in as many fields as you want for precise control.
+
+name: Your Character Name
+
+# -- Seed mode (uncomment for auto-generation) --
+# is_seed: true
+# seed_prompt: "Brief description, e.g. 'jazz pianist, 1950s Harlem'"
+
+# -- Core identity --
+era: modern  # modern, Victorian, medieval, etc.
+setting: >
+  Describe where the character is right now. First person.
+  "I live in a small apartment in Brooklyn..."
+role: What they do. "bartender at a dive bar in the East Village"
+
+core_identity: >
+  First-person identity paragraph. Who am I? What defines me?
+  Write this AS the character, not ABOUT the character.
+
+backstory: >
+  Key life events, written in first person.
+
+personality_traits:
+  - trait one
+  - trait two
+  - trait three
+
+# -- Speech --
+speech_patterns:
+  formality: casual     # formal, casual, texting
+  verbosity: medium     # terse, medium, verbose
+  text_style: casual    # formal, casual, texting
+  dialect: ""           # "Southern US", "Cockney", "formal British", etc.
+  catchphrases: []
+  vocabulary_preferences: []
+  vocabulary_avoidances: []
+  filler_words: []
+  example_quotes: []
+
+# -- Knowledge --
+knowledge_domains: []
+knowledge_boundaries: []
+research_seeds: []       # URLs or search terms for the research loop
+
+# -- Physical --
+physical_description: ""
+physical_habits: []
+idle_behaviors: []
+
+# How the character perceives time (optional — inferred from era if not set)
+# Options: "modern" (2:30 PM), "24h" (1430 hours), "victorian", "medieval", "narrative"
+# time_format: modern
+
+time_behaviors:
+  early_morning: ""     # 0000-0600
+  morning: ""           # 0600-1200
+  afternoon: ""         # 1200-1800
+  evening: ""           # 1800-2200
+  night: ""             # 2200-0000
+
+# -- Emotion baseline (Plutchik dimensions, 0-1) --
+baseline_emotions:
+  joy: 0.3
+  trust: 0.3
+  fear: 0.2
+  surprise: 0.2
+  sadness: 0.2
+  disgust: 0.2
+  anger: 0.2
+  anticipation: 0.3
+
+# -- LLM overrides (optional) --
+# backend: openrouter  # openrouter, anthropic, openai, ollama
+# model: ""             # Override specific model
+# temperature: 0.9

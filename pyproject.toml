@@ -1,0 +1,81 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lettuce-engine"
+version = "1.0.0"
+description = "Hyperrealistic AI character engine — identity, not roleplay"
+license = "AGPL-3.0-or-later"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    # LLM backends
+    "anthropic>=0.40.0",
+    "openai>=1.50.0",
+
+    # Discord
+    "discord.py>=2.4.0",
+
+    # NLP & ML
+    "spacy>=3.7.0",
+    "sentence-transformers>=3.0.0",
+    "transformers>=4.40.0",
+    "torch>=2.2.0",
+    "scikit-learn>=1.4.0",
+    "rank-bm25>=0.2.2",
+    "numpy>=1.26.0",
+
+    # Knowledge graph
+    "networkx>=3.2.0",
+
+    # Vector store
+    "chromadb>=0.5.0",
+
+    # Database
+    "aiosqlite>=0.20.0",
+
+    # Web scraping / research
+    "aiohttp>=3.9.0",
+    "beautifulsoup4>=4.12.0",
+    "trafilatura>=1.8.0",
+    "wikipedia-api>=0.6.0",
+
+    # Scheduling
+    "apscheduler>=4.0.0a5",
+
+    # API
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+
+    # Config & CLI
+    "pydantic>=2.6.0",
+    "pydantic-settings>=2.2.0",
+    "pyyaml>=6.0.0",
+    "click>=8.1.0",
+    "python-dotenv>=1.0.0",
+
+    # Logging
+    "structlog>=24.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.5.0",
+]
+
+[project.scripts]
+lettuce = "lettuce.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lettuce"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100

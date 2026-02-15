@@ -1,0 +1,78 @@
+# Lettuce Engine — Global Settings
+
+engine:
+  default_backend: openrouter
+  data_dir: ./data
+  log_level: INFO
+  max_history: 40
+
+llm:
+  openrouter:
+    model: anthropic/claude-sonnet-4-5-20250929
+    max_tokens: 4096
+    # api_key: sk-or-...  # Set via OPENROUTER_API_KEY env var or uncomment and fill here
+  anthropic:
+    model: claude-sonnet-4-5-20250929
+    max_tokens: 1024
+    temperature: 0.9
+  openai:
+    model: gpt-4o
+    max_tokens: 1024
+    temperature: 0.9
+  ollama:
+    model: llama3.1
+    base_url: http://localhost:11434
+    max_tokens: 1024
+    temperature: 0.9
+
+memory:
+  embedding_model: all-MiniLM-L6-v2
+  chromadb_dir: ./data/chromadb
+  max_retrieval_results: 15
+  recency_boost_hours: 2
+  random_surface_probability: 0.05
+  bm25_weight: 0.3
+  dense_weight: 0.5
+  graph_weight: 0.2
+
+nlp:
+  spacy_model: en_core_web_sm
+  emotion_model: j-hartmann/emotion-english-distilroberta-base
+
+emotion:
+  decay_rate: 0.1
+  decay_interval_minutes: 30
+  complex_shift_threshold: 0.6
+
+relationships:
+  initial_familiarity: 0.1
+  initial_trust: 0.3
+  initial_affection: 0.2
+  initial_respect: 0.3
+
+research:
+  initial_scrape_on_boot: true
+  periodic_interval_hours: 6
+  memory_generation_interval_hours: 2
+  consolidation_interval_hours: 1
+
+# Background loop intervals (used by engine.start_background_loops)
+background:
+  synthesis_interval_minutes: 10 # How often to convert conversations → memories
+  consolidation_interval_minutes: 60 # How often to decay/cluster/prune memories
+  bm25_rebuild_interval_minutes: 15 # How often to rebuild BM25 search index
+  drip_research_interval_minutes: 60 # How often to research one generated seed (only if < 50 memories)
+
+safety:
+  honesty_section: true
+  user_data_deletion: true
+
+api:
+  # api_key: ""  # Set via LETTUCE_API_KEY env var or here (empty = auth disabled)
+  host: 0.0.0.0
+  port: 8000
+
+discord:
+  typing_speed_cps: 25
+  max_message_length: 2000
+  command_prefix: "!"
