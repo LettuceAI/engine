@@ -14,9 +14,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config_manager import ConfigManager
 from .engine_manager import EngineManager
+from .log_capture import LogBroadcaster
 from .routes_setup import router as setup_router
 from .routes_characters import router as characters_router
 from .routes_chat import router as chat_router, ws_router
+from .routes_observe import router as observe_router, ws_router as observe_ws_router
 from .routes_status import router as status_router
 
 log = structlog.get_logger()
@@ -75,6 +77,7 @@ def create_app(settings_path: str = "config/settings.yaml") -> FastAPI:
         config_manager,
         characters_dir=config_manager.get("engine.characters_dir", "config/characters"),
     )
+    app.state.log_broadcaster = LogBroadcaster()
 
     # CORS — permissive for local dev, tighten via config in production
     app.add_middleware(
@@ -93,6 +96,8 @@ def create_app(settings_path: str = "config/settings.yaml") -> FastAPI:
     app.include_router(characters_router)
     app.include_router(chat_router)
     app.include_router(ws_router)
+    app.include_router(observe_router)
+    app.include_router(observe_ws_router)
     app.include_router(status_router)
 
     return app

@@ -25,6 +25,9 @@ class SpeechPatterns:
     filler_words: list[str] = field(default_factory=list)
     example_quotes: list[str] = field(default_factory=list)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in self.__dataclass_fields__}
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SpeechPatterns:
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
@@ -37,6 +40,9 @@ class TimeBehavior:
     afternoon: str = ""  # 1200-1800
     evening: str = ""  # 1800-2200
     night: str = ""  # 2200-0000
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in self.__dataclass_fields__}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TimeBehavior:
@@ -128,6 +134,23 @@ class Character:
             seed_prompt=seed,
             is_seed=True,
         )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize character to a dict suitable for YAML/JSON output."""
+        data: dict[str, Any] = {}
+        for k in self.__dataclass_fields__:
+            val = getattr(self, k)
+            if k == "speech_patterns":
+                data[k] = val.to_dict()
+            elif k == "time_behaviors":
+                data[k] = val.to_dict()
+            else:
+                data[k] = val
+        return data
+
+    def to_yaml(self) -> str:
+        """Serialize character to YAML string."""
+        return yaml.dump(self.to_dict(), default_flow_style=False, sort_keys=False)
 
     def slug(self) -> str:
         return self.name.lower().replace(" ", "_").replace(".", "")

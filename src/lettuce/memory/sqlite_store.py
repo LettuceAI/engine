@@ -172,6 +172,171 @@ class SQLiteMemoryStore:
         return row[0] if row else 0
 
     # ------------------------------------------------------------------ #
+    # Observability queries
+    # ------------------------------------------------------------------ #
+
+    async def memory_count_by_type(self) -> dict[str, int]:
+        """Group count of memories by type."""
+        cursor = await self._conn.execute(
+            "SELECT type, COUNT(*) FROM memories GROUP BY type"
+        )
+        rows = await cursor.fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    async def memory_count_by_source(self) -> dict[str, int]:
+        """Group count of memories by source."""
+        cursor = await self._conn.execute(
+            "SELECT source, COUNT(*) FROM memories GROUP BY source"
+        )
+        rows = await cursor.fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    async def recent_memories(self, limit: int = 10) -> list[dict]:
+        """Most recently created memories."""
+        cursor = await self._conn.execute(
+            "SELECT * FROM memories ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        )
+        rows = await cursor.fetchall()
+        results = []
+        for r in rows:
+            row = dict(r)
+            tags_raw = row.get("tags", "")
+            tags = [t.strip() for t in tags_raw.split(",") if t.strip()] if tags_raw else []
+            results.append({
+                "id": row["id"],
+                "content": row["content"],
+                "type": row.get("type", ""),
+                "source": row.get("source", ""),
+                "importance": row.get("importance", 0.0),
+                "created_at": row.get("created_at", ""),
+                "access_count": row.get("access_count", 0),
+                "tags": tags,
+            })
+        return results
+
+    async def research_seeds_summary(self) -> dict:
+        """Count of total/researched/pending seeds."""
+        cursor = await self._conn.execute(
+            "SELECT COUNT(*) FROM research_seeds"
+        )
+        total = (await cursor.fetchone())[0]
+        cursor = await self._conn.execute(
+            "SELECT COUNT(*) FROM research_seeds WHERE researched = 1"
+        )
+        researched = (await cursor.fetchone())[0]
+        return {
+            "seeds_total": total,
+            "seeds_researched": researched,
+            "seeds_pending": total - researched,
+        }
+
+    async def research_sources_recent(self, limit: int = 5) -> list[dict]:
+        """Recent research sources with stats."""
+        cursor = await self._conn.execute(
+            """SELECT url, seed, scraped_at, facts_extracted, memories_generated
+               FROM research_sources ORDER BY scraped_at DESC LIMIT ?""",
+            (limit,),
+        )
+        rows = await cursor.fetchall()
+        return [
+            {
+                "url": r[0],
+                "seed": r[1],
+                "scraped_at": r[2],
+                "facts": r[3],
+            }
+            for r in rows
+        ]
+
+    async def research_sources_count(self) -> int:
+        """Total number of research sources scraped."""
+        cursor = await self._conn.execute("SELECT COUNT(*) FROM research_sources")
+        row = await cursor.fetchone()
+        return row[0] if row else 0
+
+    async def research_totals(self) -> dict[str, int]:
+        """Sum of facts_extracted and memories_generated across all sources."""
+        cursor = await self._conn.execute(
+            """SELECT COALESCE(SUM(facts_extracted), 0),
+                      COALESCE(SUM(memories_generated), 0)
+               FROM research_sources"""
+        )
+        row = await cursor.fetchone()
+        return {"total_facts": row[0], "total_memories": row[1]}
+
+    # ------------------------------------------------------------------ #
+    # Usage tracking
+    # ------------------------------------------------------------------ #
+
+    async def log_usage(
+        self, model: str, backend: str, input_tokens: int, output_tokens: int,
+        source: str = "chat",
+    ) -> None:
+        """Record a single LLM call's token usage."""
+        now = datetime.now(timezone.utc).isoformat()
+        await self._conn.execute(
+            """INSERT INTO usage_log (timestamp, model, backend, input_tokens, output_tokens, source)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (now, model, backend, input_tokens, output_tokens, source),
+        )
+        await self._conn.commit()
+
+    async def get_usage_summary(self) -> dict:
+        """Aggregate usage stats."""
+        cursor = await self._conn.execute(
+            """SELECT
+                   COUNT(*) as total_calls,
+                   COALESCE(SUM(input_tokens), 0) as total_input,
+                   COALESCE(SUM(output_tokens), 0) as total_output
+               FROM usage_log"""
+        )
+        row = await cursor.fetchone()
+        total_calls, total_input, total_output = row
+
+        # Per-model breakdown
+        cursor = await self._conn.execute(
+            """SELECT model, backend, COUNT(*), SUM(input_tokens), SUM(output_tokens)
+               FROM usage_log GROUP BY model, backend"""
+        )
+        rows = await cursor.fetchall()
+        by_model = [
+            {
+                "model": r[0],
+                "backend": r[1],
+                "calls": r[2],
+                "input_tokens": r[3],
+                "output_tokens": r[4],
+            }
+            for r in rows
+        ]
+
+        # Per-source breakdown (chat, synthesis, research, boost, etc.)
+        cursor = await self._conn.execute(
+            """SELECT source, COUNT(*), SUM(input_tokens), SUM(output_tokens)
+               FROM usage_log GROUP BY source"""
+        )
+        rows = await cursor.fetchall()
+        by_source = [
+            {
+                "source": r[0],
+                "calls": r[1],
+                "input_tokens": r[2],
+                "output_tokens": r[3],
+            }
+            for r in rows
+        ]
+
+        return {
+            "total_calls": total_calls,
+            "total_input_tokens": total_input,
+            "total_output_tokens": total_output,
+            "total_tokens": total_input + total_output,
+            "by_model": by_model,
+            "by_source": by_source,
+        }
+
+    # ------------------------------------------------------------------ #
     # Research tracking
     # ------------------------------------------------------------------ #
 

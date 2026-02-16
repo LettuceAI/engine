@@ -86,6 +86,10 @@ class LettuceEngine:
         self._background_tasks: list[asyncio.Task] = []
         self._background_running = False
         self._last_synthesis_time: datetime = datetime.now(timezone.utc)
+        self._last_synthesis_run: datetime | None = None
+        self._last_consolidation_run: datetime | None = None
+        self._last_bm25_rebuild_run: datetime | None = None
+        self._last_drip_research_run: datetime | None = None
 
         # Conversation history per user (in-memory for current session)
         self._conversations: dict[str, list[Message]] = {}
@@ -271,6 +275,7 @@ class LettuceEngine:
         user_message: str,
         user_id: str = "cli_user",
         user_name: str = "someone",
+        user_description: str | None = None,
     ) -> str:
         """Process a user message and return the character's response."""
         if not self._ready:
@@ -330,11 +335,14 @@ class LettuceEngine:
 
         # -- 6. Build system prompt --
         reaffirmation = ""
+        effective_relationship = relationship_context
+        if user_description:
+            effective_relationship = f"{relationship_context}\nAbout {user_name}: {user_description}"
         system_prompt = self._assembler.build(
             self.character,
             memories=[m.content for m in memories] if memories else None,
             emotional_state=emotional_desc,
-            relationship_context=relationship_context,
+            relationship_context=effective_relationship,
             user_name=user_name,
             now=now,
         )
@@ -369,6 +377,15 @@ class LettuceEngine:
                 attempt=attempt,
                 tokens_in=response.input_tokens,
                 tokens_out=response.output_tokens,
+            )
+
+            # Log usage
+            await self._sqlite_store.log_usage(
+                model=response.model,
+                backend=self._backend.name,
+                input_tokens=response.input_tokens,
+                output_tokens=response.output_tokens,
+                source="chat",
             )
 
             # -- 9. Consistency validation --
@@ -469,6 +486,7 @@ class LettuceEngine:
         user_message: str,
         user_id: str = "cli_user",
         user_name: str = "someone",
+        user_description: str | None = None,
     ) -> AsyncIterator[str]:
         """Stream a character response chunk-by-chunk.
 
@@ -517,11 +535,14 @@ class LettuceEngine:
 
         history = self._conversations.get(user_id, [])
 
+        effective_relationship = relationship_context
+        if user_description:
+            effective_relationship = f"{relationship_context}\nAbout {user_name}: {user_description}"
         system_prompt = self._assembler.build(
             self.character,
             memories=[m.content for m in memories] if memories else None,
             emotional_state=emotional_desc,
-            relationship_context=relationship_context,
+            relationship_context=effective_relationship,
             user_name=user_name,
             now=now,
         )
@@ -621,6 +642,151 @@ class LettuceEngine:
         if self._identity_anchor:
             stats["drift_rate"] = round(self._identity_anchor.drift_rate, 3)
         return stats
+
+    # ------------------------------------------------------------------ #
+    # Observability / introspection
+    # ------------------------------------------------------------------ #
+
+    async def get_memory_breakdown(self) -> dict:
+        """Memory counts by type and source, plus recent memories."""
+        total_sqlite = await self._sqlite_store.memory_count()
+        total_vector = self._vector_store.count(self._slug) if self._vector_store else 0
+        by_type = await self._sqlite_store.memory_count_by_type()
+        by_source = await self._sqlite_store.memory_count_by_source()
+        recent = await self._sqlite_store.recent_memories(limit=10)
+        return {
+            "total_sqlite": total_sqlite,
+            "total_vector": total_vector,
+            "by_type": by_type,
+            "by_source": by_source,
+            "recent": recent,
+        }
+
+    def get_emotion_state(self) -> dict:
+        """Full emotion vector, baseline, primary/secondary."""
+        current = self._current_emotion
+        baseline = self._emotion_baseline
+        return {
+            "current": current.to_dict(),
+            "baseline": baseline.to_dict(),
+            "primary_emotion": current.primary_emotion,
+            "secondary_emotion": current.secondary_emotion,
+            "intensity": round(current.intensity, 4),
+            "valence": round(current.valence, 4),
+            "description": current.describe(),
+        }
+
+    async def get_relationships(self) -> list[dict]:
+        """All per-user relationships."""
+        rels = await self._relationship_tracker.get_all()
+        return [
+            {
+                "user_id": r.user_id,
+                "user_name": r.user_name,
+                "familiarity": round(r.familiarity, 4),
+                "trust": round(r.trust, 4),
+                "affection": round(r.affection, 4),
+                "respect": round(r.respect, 4),
+                "interaction_count": r.interaction_count,
+                "character_notes": r.character_notes,
+                "topics_discussed": r.topics_discussed,
+                "first_interaction": r.first_interaction.isoformat() if r.first_interaction else None,
+                "last_interaction": r.last_interaction.isoformat() if r.last_interaction else None,
+            }
+            for r in rels
+        ]
+
+    async def get_relationship(self, user_id: str) -> dict | None:
+        """Single user relationship."""
+        r = await self._relationship_tracker.get_or_create(user_id)
+        return {
+            "user_id": r.user_id,
+            "user_name": r.user_name,
+            "familiarity": round(r.familiarity, 4),
+            "trust": round(r.trust, 4),
+            "affection": round(r.affection, 4),
+            "respect": round(r.respect, 4),
+            "interaction_count": r.interaction_count,
+            "character_notes": r.character_notes,
+            "topics_discussed": r.topics_discussed,
+            "first_interaction": r.first_interaction.isoformat() if r.first_interaction else None,
+            "last_interaction": r.last_interaction.isoformat() if r.last_interaction else None,
+        }
+
+    def get_knowledge_stats(self) -> dict:
+        """Knowledge graph statistics."""
+        kg = self._knowledge_graph
+        # Count entities by type
+        entities_by_type: dict[str, int] = {}
+        for _, data in kg._graph.nodes(data=True):
+            etype = data.get("type", "unknown")
+            entities_by_type[etype] = entities_by_type.get(etype, 0) + 1
+
+        # Count total facts (edges + non-meta node attributes)
+        fact_count = kg.edge_count
+        for _, data in kg._graph.nodes(data=True):
+            fact_count += sum(1 for k in data if k not in ("type", "display_name"))
+
+        # Recent entities (last 10 added — graph doesn't track order, so just return last 10 nodes)
+        all_nodes = list(kg._graph.nodes(data=True))
+        recent = [
+            data.get("display_name", node)
+            for node, data in all_nodes[-10:]
+        ]
+
+        return {
+            "node_count": kg.node_count,
+            "edge_count": kg.edge_count,
+            "entities_by_type": entities_by_type,
+            "fact_count": fact_count,
+            "recent_entities": recent,
+        }
+
+    async def get_research_status(self) -> dict:
+        """Research progress from SQLite tables."""
+        seeds = await self._sqlite_store.research_seeds_summary()
+        sources_count = await self._sqlite_store.research_sources_count()
+        totals = await self._sqlite_store.research_totals()
+        recent = await self._sqlite_store.research_sources_recent(limit=5)
+        return {
+            "enabled": self.character.research_enabled,
+            **seeds,
+            "sources_scraped": sources_count,
+            "total_facts_extracted": totals["total_facts"],
+            "total_memories_generated": totals["total_memories"],
+            "recent_sources": recent,
+        }
+
+    def get_activity_status(self) -> dict:
+        """Background loop status and timing."""
+        loop_settings = self.settings.get("background", {})
+
+        def _loop_info(last_run: datetime | None, interval_key: str, default: int) -> dict:
+            return {
+                "last_run": last_run.isoformat() if last_run else None,
+                "interval_minutes": loop_settings.get(interval_key, default),
+                "status": "running" if self._background_running else "stopped",
+            }
+
+        return {
+            "loops_running": self._background_running,
+            "synthesis": _loop_info(
+                self._last_synthesis_run, "synthesis_interval_minutes", 10
+            ),
+            "consolidation": _loop_info(
+                self._last_consolidation_run, "consolidation_interval_minutes", 60
+            ),
+            "bm25_rebuild": _loop_info(
+                self._last_bm25_rebuild_run, "bm25_rebuild_interval_minutes", 15
+            ),
+            "drip_research": _loop_info(
+                self._last_drip_research_run, "drip_research_interval_minutes", 60
+            ),
+        }
+
+    async def get_usage(self) -> dict:
+        """Aggregate token usage stats for this character."""
+        return await self._sqlite_store.get_usage_summary()
 
     # ------------------------------------------------------------------ #
     # User data deletion
@@ -759,6 +925,7 @@ class LettuceEngine:
                         )
 
                     self._last_synthesis_time = datetime.now(timezone.utc)
+                    self._last_synthesis_run = datetime.now(timezone.utc)
 
             except asyncio.CancelledError:
                 return
@@ -773,6 +940,7 @@ class LettuceEngine:
         while self._background_running:
             try:
                 result = await self._consolidator.run_full_consolidation()
+                self._last_consolidation_run = datetime.now(timezone.utc)
                 log.info("consolidation_complete", **result)
             except asyncio.CancelledError:
                 return
@@ -787,6 +955,7 @@ class LettuceEngine:
             await asyncio.sleep(interval_seconds)
             try:
                 await self._retriever.build_bm25_index()
+                self._last_bm25_rebuild_run = datetime.now(timezone.utc)
                 log.debug("bm25_index_rebuilt")
             except asyncio.CancelledError:
                 return
@@ -801,6 +970,7 @@ class LettuceEngine:
                 mem_count = await self._sqlite_store.memory_count()
                 if mem_count < 50:
                     result = await self._research_loop.run_drip_research()
+                    self._last_drip_research_run = datetime.now(timezone.utc)
                     if result.get("memories", 0) > 0:
                         await self._retriever.build_bm25_index()
                         log.info("drip_research_complete", **result)

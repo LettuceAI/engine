@@ -25,7 +25,10 @@ async def chat(slug: str, body: ChatRequest, request: Request):
 
     try:
         response_text = await engine.respond(
-            body.message, user_id=body.user_id, user_name=body.user_name
+            body.message,
+            user_id=body.user_id,
+            user_name=body.user_name,
+            user_description=body.user_description,
         )
     except Exception as e:
         log.error("chat_error", slug=slug, error=str(e))
@@ -125,6 +128,7 @@ async def websocket_chat(websocket: WebSocket, slug: str):
 
             user_id = data.get("user_id", "ws_user")
             user_name = data.get("user_name", "someone")
+            user_description = data.get("user_description")
 
             await websocket.send_json({
                 "type": "stream_start",
@@ -134,7 +138,10 @@ async def websocket_chat(websocket: WebSocket, slug: str):
             try:
                 full_text = ""
                 async for chunk in engine.respond_stream(
-                    content, user_id=user_id, user_name=user_name
+                    content,
+                    user_id=user_id,
+                    user_name=user_name,
+                    user_description=user_description,
                 ):
                     full_text += chunk
                     await websocket.send_json({"type": "stream_chunk", "content": chunk})

@@ -95,6 +95,19 @@ async def run_migrations(conn: aiosqlite.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_seeds_source ON research_seeds(source);
         CREATE INDEX IF NOT EXISTS idx_seeds_researched ON research_seeds(researched);
+
+        CREATE TABLE IF NOT EXISTS usage_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            model TEXT NOT NULL,
+            backend TEXT NOT NULL,
+            input_tokens INTEGER DEFAULT 0,
+            output_tokens INTEGER DEFAULT 0,
+            source TEXT DEFAULT 'chat'
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_usage_timestamp ON usage_log(timestamp DESC);
+        CREATE INDEX IF NOT EXISTS idx_usage_model ON usage_log(model);
     """)
 
     await conn.commit()

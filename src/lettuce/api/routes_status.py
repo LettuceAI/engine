@@ -11,8 +11,12 @@ from .schemas import (
     CharacterStats,
     CharacterStatus,
     DeleteUserDataResponse,
+    GlobalUsageResponse,
     HealthResponse,
+    ModelUsage,
+    SourceUsage,
     SystemStatus,
+    UsageResponse,
 )
 
 router = APIRouter()
@@ -71,6 +75,39 @@ async def system_status(request: Request, _: str | None = Depends(require_auth))
         configured_providers=cm.configured_providers(),
         characters=characters,
         background=background,
+    )
+
+
+@router.get("/usage", response_model=GlobalUsageResponse, dependencies=[Depends(require_auth)])
+async def global_usage(request: Request):
+    """Aggregate token usage across all loaded characters."""
+    em = request.app.state.engine_manager
+    characters = []
+    grand_calls = 0
+    grand_input = 0
+    grand_output = 0
+
+    for slug, engine in em._engines.items():
+        data = await engine.get_usage()
+        characters.append(UsageResponse(
+            character=engine.character.name,
+            total_calls=data["total_calls"],
+            total_input_tokens=data["total_input_tokens"],
+            total_output_tokens=data["total_output_tokens"],
+            total_tokens=data["total_tokens"],
+            by_model=[ModelUsage(**m) for m in data["by_model"]],
+            by_source=[SourceUsage(**s) for s in data["by_source"]],
+        ))
+        grand_calls += data["total_calls"]
+        grand_input += data["total_input_tokens"]
+        grand_output += data["total_output_tokens"]
+
+    return GlobalUsageResponse(
+        characters=characters,
+        total_calls=grand_calls,
+        total_input_tokens=grand_input,
+        total_output_tokens=grand_output,
+        total_tokens=grand_input + grand_output,
     )
 
 
