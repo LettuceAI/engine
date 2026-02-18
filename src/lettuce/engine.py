@@ -334,7 +334,6 @@ class LettuceEngine:
         history = self._conversations.get(user_id, [])
 
         # -- 6. Build system prompt --
-        reaffirmation = ""
         effective_relationship = relationship_context
         if user_description:
             effective_relationship = f"{relationship_context}\nAbout {user_name}: {user_description}"
@@ -346,71 +345,48 @@ class LettuceEngine:
             user_name=user_name,
             now=now,
         )
-        if reaffirmation:
-            system_prompt += f"\n\n[CORRECTION]\n{reaffirmation}"
 
         # -- 7. Build message list --
         messages = list(history)
         messages.append(Message(role="user", content=user_message))
 
-        # -- 8. LLM completion with retry on validation failure --
-        max_retries = 2
-        response_content = ""
+        # -- 8. LLM completion --
+        request = CompletionRequest(
+            system=system_prompt,
+            messages=messages,
+            max_tokens=self.settings.get("llm", {})
+            .get(self._backend.name, {})
+            .get("max_tokens", 1024),
+            temperature=self.character.temperature
+            or self.settings.get("llm", {})
+            .get(self._backend.name, {})
+            .get("temperature", 0.9),
+        )
 
-        for attempt in range(max_retries + 1):
-            request = CompletionRequest(
-                system=system_prompt,
-                messages=messages,
-                max_tokens=self.settings.get("llm", {})
-                .get(self._backend.name, {})
-                .get("max_tokens", 1024),
-                temperature=self.character.temperature
-                or self.settings.get("llm", {})
-                .get(self._backend.name, {})
-                .get("temperature", 0.9),
+        response = await self._backend.complete(request)
+        response_content = response.content
+        log.info(
+            "llm_response",
+            tokens_in=response.input_tokens,
+            tokens_out=response.output_tokens,
+        )
+
+        # Log usage
+        await self._sqlite_store.log_usage(
+            model=response.model,
+            backend=self._backend.name,
+            input_tokens=response.input_tokens,
+            output_tokens=response.output_tokens,
+            source="chat",
+        )
+
+        # -- 9. Consistency validation (observability only) --
+        validation = await self._consistency_validator.validate(response_content)
+        if not validation.is_valid:
+            log.warning(
+                "consistency_drift_detected",
+                severity=validation.overall_severity,
             )
-
-            response = await self._backend.complete(request)
-            response_content = response.content
-            log.info(
-                "llm_response",
-                attempt=attempt,
-                tokens_in=response.input_tokens,
-                tokens_out=response.output_tokens,
-            )
-
-            # Log usage
-            await self._sqlite_store.log_usage(
-                model=response.model,
-                backend=self._backend.name,
-                input_tokens=response.input_tokens,
-                output_tokens=response.output_tokens,
-                source="chat",
-            )
-
-            # -- 9. Consistency validation --
-            validation = await self._consistency_validator.validate(response_content)
-            if validation.is_valid or attempt == max_retries:
-                if not validation.is_valid:
-                    log.warning(
-                        "validation_failed_final",
-                        severity=validation.overall_severity,
-                    )
-                break
-
-            # Regenerate with constraints
-            constraints = self._contradiction_resolver.build_constraints(validation)
-            reaffirmation = constraints
-            system_prompt = self._assembler.build(
-                self.character,
-                memories=[m.content for m in memories] if memories else None,
-                emotional_state=emotional_desc,
-                relationship_context=relationship_context,
-                user_name=user_name,
-                now=now,
-            )
-            system_prompt += f"\n\n[CORRECTION]\n{constraints}"
-            log.info("regenerating_response", attempt=attempt + 1)
 
         # -- 10. Post-response updates --
         # Update conversation history
