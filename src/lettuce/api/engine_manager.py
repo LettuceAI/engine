@@ -96,6 +96,18 @@ class EngineManager:
             await engine.stop_background_loops()
             log.info("engine_unloaded", slug=slug)
 
+    async def rebuild_backends(self, provider: str | None = None) -> None:
+        """Hot-swap backends on loaded engines after an LLM config change."""
+        for slug, engine in self._engines.items():
+            if provider is None:
+                # Default backend changed — swap engines that don't override
+                if not engine.character.backend:
+                    engine.swap_backend()
+            else:
+                # Specific provider config changed — swap engines using it
+                if engine._backend.name == provider:
+                    engine.swap_backend()
+
     async def shutdown(self) -> None:
         """Unload all engines."""
         slugs = list(self._engines.keys())

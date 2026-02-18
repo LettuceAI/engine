@@ -49,7 +49,7 @@ async def setup_complete(request: Request):
 @router.get("/config")
 async def get_config(request: Request, _: str | None = Depends(require_auth)):
     cm = request.app.state.config_manager
-    return cm.redact_settings()
+    return cm.get_config_response()
 
 
 @router.put("/config/llm/default")
@@ -69,6 +69,8 @@ async def set_default_backend(
             detail=f"Provider '{body.provider}' is not configured. Configure it first.",
         )
     cm.set("engine.default_backend", body.provider)
+    em = request.app.state.engine_manager
+    await em.rebuild_backends()
     return {"default_backend": body.provider}
 
 
@@ -86,6 +88,8 @@ async def set_llm_provider(
     config = body.model_dump(exclude_none=True)
     for key, value in config.items():
         cm.set(f"llm.{provider}.{key}", value)
+    em = request.app.state.engine_manager
+    await em.rebuild_backends(provider=provider)
     return cm.get(f"llm.{provider}")
 
 

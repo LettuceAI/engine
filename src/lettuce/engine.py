@@ -97,11 +97,8 @@ class LettuceEngine:
         # Debounce set for conversation-driven research
         self._active_research_topics: set[str] = {}
 
-    async def setup(self) -> None:
-        """Initialize all components. Must be called before respond()."""
-        Path(self._data_dir).mkdir(parents=True, exist_ok=True)
-
-        # -- LLM backend --
+    def _build_backend(self) -> LLMBackend:
+        """Create a backend from current settings and character config."""
         backend_name = self.character.backend or self.settings.get("engine", {}).get(
             "default_backend", "anthropic"
         )
@@ -119,7 +116,20 @@ class LettuceEngine:
         if backend_name == "openrouter" and "api_key" in backend_config:
             filtered_config["api_key"] = backend_config["api_key"]
 
-        self._backend = create_backend(backend_name, filtered_config)
+        return create_backend(backend_name, filtered_config)
+
+    def swap_backend(self) -> None:
+        """Hot-swap the LLM backend from current settings."""
+        old = self._backend.name if self._backend else "none"
+        self._backend = self._build_backend()
+        log.info("backend_swapped", old=old, new=self._backend.name)
+
+    async def setup(self) -> None:
+        """Initialize all components. Must be called before respond()."""
+        Path(self._data_dir).mkdir(parents=True, exist_ok=True)
+
+        # -- LLM backend --
+        self._backend = self._build_backend()
 
         # -- Embedder + vector store --
         emb_model = self.settings.get("memory", {}).get(
